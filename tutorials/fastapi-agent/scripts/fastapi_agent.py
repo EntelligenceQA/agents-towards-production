@@ -61,6 +61,18 @@ app = FastAPI(
 # Create an instance of our agent
 agent = SimpleAgent()
 
+
+def _validate_query(query: str) -> str:
+    """Validate that the incoming query is a non-empty string.
+
+    Returns the trimmed query, or raises HTTP 400 if it is missing/blank so
+    the agent never runs on empty input.
+    """
+    if query is None or not query.strip():
+        raise HTTPException(status_code=400, detail="Query must not be empty")
+    return query.strip()
+
+
 # Health check endpoint
 @app.get("/health")
 def health_check():
@@ -71,16 +83,18 @@ def health_check():
 @app.post("/agent", response_model=QueryResponse)
 def query_agent(request: QueryRequest):
     """Get a response from the agent"""
-    response = agent.generate_response(request.query)
+    query = _validate_query(request.query)
+    response = agent.generate_response(query)
     return QueryResponse(response=response)
 
 # Create a streaming endpoint for the agent
 @app.post("/agent/stream")
 async def stream_agent(request: QueryRequest):
     """Stream a response from the agent token by token"""
-    
+    query = _validate_query(request.query)
+
     async def event_generator():
-        async for token in agent.generate_response_stream(request.query):
+        async for token in agent.generate_response_stream(query):
             # Format as a JSON object
             data = json.dumps({"token": token})
             yield f"data: {data}\n\n"
@@ -88,4 +102,4 @@ async def stream_agent(request: QueryRequest):
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream"
-    ) 
+    )
